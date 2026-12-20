@@ -1,0 +1,10 @@
+# Lightweight dependencies for running the test suite (no torch / model download).
+fastapi>=0.110
+httpx>=0.27
+pydantic>=2.6
+pandas>=2.0
+numpy>=1.26
+gower>=0.1.2
+rank-bm25>=0.2.2
+rapidfuzz>=3.6
+pytest>=8.0
