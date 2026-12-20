@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Incident similarity engine with NLP extraction and combined Gower + text embedding similarity">
+    <title>Incident Similarity Engine</title>
+    <link rel="stylesheet" href="/static/styles.css?v=ui-4">
+</head>
+<body>
+
+<div class="app-container">
+
+    <!-- Header -->
+    <header class="header">
+        <h1>Incident Similarity Engine</h1>
+    </header>
+
+    <div class="status-strip" id="engine-status">
+        <div><span>Records</span><strong id="status-records">—</strong></div>
+        <div><span>Embeddings</span><strong id="status-embeddings">—</strong></div>
+        <div><span>Features</span><strong id="status-features">—</strong></div>
+        <div><span>Duplicates</span><strong id="status-duplicates">—</strong></div>
+    </div>
+
+    <!-- Input Form -->
+    <form id="match-form">
+
+        <!-- Incident Text + Structured Fields -->
+        <div class="card card-primary">
+            <div class="card-title"><span class="icon text-icon">📝</span> Incident Description</div>
+            <p class="card-subtitle">Paste the incident details text. The system will automatically extract structured fields and compute both semantic and Gower similarity.</p>
+            <textarea id="incident_text" name="incident_text" rows="6" placeholder="e.g. An IED containing RDX was detonated using a remote control mechanism on a security forces convoy in Pulwama district of Jammu and Kashmir. 4 jawans were killed and 8 injured. The device was packed in a car with ball bearings as shrapnel."></textarea>
+            <div class="extract-preview" id="extract-preview" style="display:none;">
+                <div class="extract-title">📋 Extracted Fields Preview</div>
+                <div class="extract-grid" id="extract-grid"></div>
+            </div>
+
+            <div class="structured-fields">
+                <div class="card-title structured-title"><span class="icon tech">🔧</span> Structured Fields</div>
+                <p class="card-subtitle">Override or supplement auto-extracted fields with manual selections.</p>
+
+                <div class="structured-body" id="struct-body">
+                <!-- Technical -->
+                <div class="section-label">Technical / Device</div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="triggering_mechanism">Triggering Mechanism</label>
+                        <select id="triggering_mechanism" name="triggering_mechanism"><option value="">— Auto —</option></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="detonator_type">Detonator Type</label>
+                        <select id="detonator_type" name="detonator_type"><option value="">— Auto —</option></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="explosive_type">Explosive Type</label>
+                        <select id="explosive_type" name="explosive_type"><option value="">— Auto —</option></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="explosive_device_type">Device Type</label>
+                        <select id="explosive_device_type" name="explosive_device_type"><option value="">— Auto —</option></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="ied_container">IED Container</label>
+                        <select id="ied_container" name="ied_container"><option value="">— Auto —</option></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="shrapnel_type">Shrapnel Type</label>
+                        <select id="shrapnel_type" name="shrapnel_type"><option value="">— Auto —</option></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="ied_circuit">IED Circuit</label>
+                        <select id="ied_circuit" name="ied_circuit"><option value="">— Auto —</option></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="technical_expertise">Technical Expertise</label>
+                        <select id="technical_expertise" name="technical_expertise"><option value="">— Auto —</option></select>
+                    </div>
+                </div>
+
+                <!-- Tactical -->
+                <div class="section-label">Tactical</div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="modus_operandi">Modus Operandi</label>
+                        <select id="modus_operandi" name="modus_operandi"><option value="">— Auto —</option></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="motivation">Motivation</label>
+                        <select id="motivation" name="motivation"><option value="">— Auto —</option></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="target">Target</label>
+                        <select id="target" name="target"><option value="">— Auto —</option></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="intent">Intent</label>
+                        <select id="intent" name="intent"><option value="">— Auto —</option></select>
+                    </div>
+                </div>
+
+                <!-- Geographic -->
+                <div class="section-label">Geographic</div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="state">State</label>
+                        <input type="text" id="state" name="state" placeholder="Auto-extracted">
+                    </div>
+                    <div class="form-group">
+                        <label for="district">District</label>
+                        <input type="text" id="district" name="district" placeholder="Auto-extracted">
+                    </div>
+                    <div class="form-group">
+                        <label for="region">Region</label>
+                        <select id="region" name="region"><option value="">— Auto —</option></select>
+                    </div>
+                </div>
+
+                <!-- Impact -->
+                <div class="section-label">Impact / Casualties</div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="sf_killed_no">SF Killed</label>
+                        <input type="number" id="sf_killed_no" name="sf_killed_no" value="" min="0" placeholder="Auto">
+                    </div>
+                    <div class="form-group">
+                        <label for="sf_injured_no">SF Injured</label>
+                        <input type="number" id="sf_injured_no" name="sf_injured_no" value="" min="0" placeholder="Auto">
+                    </div>
+                    <div class="form-group">
+                        <label for="civilian_killed_no">Civilian Killed</label>
+                        <input type="number" id="civilian_killed_no" name="civilian_killed_no" value="" min="0" placeholder="Auto">
+                    </div>
+                    <div class="form-group">
+                        <label for="civilian_injured_no">Civilian Injured</label>
+                        <input type="number" id="civilian_injured_no" name="civilian_injured_no" value="" min="0" placeholder="Auto">
+                    </div>
+                </div>
+            </div>
+        </div>
+        </div>
+
+        <!-- Query Config & Submit -->
+        <div class="card">
+            <div class="card-title"><span class="icon blend-icon">⚙️</span> Search Controls</div>
+            <div class="card-subtitle">Filters restrict the historical records before ranking. Structured fields above affect similarity scoring.</div>
+            <div class="section-label">Hard Filters</div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="filter_incident_type">Incident Type</label>
+                    <select id="filter_incident_type" name="filter_incident_type"><option value="">Any</option></select>
+                </div>
+                <div class="form-group">
+                    <label for="filter_state">State</label>
+                    <input type="text" id="filter_state" name="filter_state" placeholder="Any">
+                </div>
+                <div class="form-group">
+                    <label for="filter_district">District</label>
+                    <input type="text" id="filter_district" name="filter_district" placeholder="Any">
+                </div>
+                <div class="form-group">
+                    <label for="filter_region">Region</label>
+                    <select id="filter_region" name="filter_region"><option value="">Any</option></select>
+                </div>
+                <div class="form-group">
+                    <label for="filter_explosive_device_type">Device Type</label>
+                    <select id="filter_explosive_device_type" name="filter_explosive_device_type"><option value="">Any</option></select>
+                </div>
+                <div class="form-group">
+                    <label for="filter_target">Target</label>
+                    <select id="filter_target" name="filter_target"><option value="">Any</option></select>
+                </div>
+                <div class="form-group">
+                    <label for="filter_date_from">Date From</label>
+                    <input type="date" id="filter_date_from" name="filter_date_from">
+                </div>
+                <div class="form-group">
+                    <label for="filter_date_to">Date To</label>
+                    <input type="date" id="filter_date_to" name="filter_date_to">
+                </div>
+            </div>
+
+            <div class="section-label">Result Count</div>
+            <div class="form-grid" style="max-width:300px;">
+                <div class="form-group">
+                    <label for="top_k">Top K Results</label>
+                    <input type="number" id="top_k" name="top_k" value="5" min="1" max="100">
+                </div>
+            </div>
+            <div class="btn-row">
+                <button type="submit" id="btn-submit" class="btn-primary">
+                    <span class="spinner"></span>
+                    <span class="btn-text">🔍 Find Similar Incidents</span>
+                </button>
+                <button type="button" id="btn-reset" class="btn-secondary">Reset</button>
+            </div>
+        </div>
+    </form>
+
+    <!-- Results Section -->
+    <section id="results-section">
+
+        <!-- Anomaly Banner -->
+        <div class="anomaly-banner" id="anomaly-banner" style="display:none;">
+            <span class="icon">⚠️</span>
+            <span class="text"><strong>Anomaly Detected:</strong> This incident doesn't strongly match any historical pattern.</span>
+        </div>
+
+        <!-- Summary Bar -->
+        <div class="summary-bar">
+            <div class="summary-item">
+                <div class="label">Best Match</div>
+                <div class="value" id="summary-score">—</div>
+            </div>
+            <div class="summary-item">
+                <div class="label">Confidence</div>
+                <div class="value" id="summary-confidence">—</div>
+            </div>
+            <div class="summary-item">
+                <div class="label">Likely Network</div>
+                <div class="value" id="summary-network" style="font-size:1rem;">—</div>
+            </div>
+            <div class="summary-item">
+                <div class="label">Attribution</div>
+                <div class="value" id="summary-attribution">—</div>
+            </div>
+            <div class="summary-item">
+                <div class="label">Records Searched</div>
+                <div class="value" id="summary-records" style="color:var(--info)">—</div>
+            </div>
+            <div class="summary-item">
+                <div class="label">Filtered Records</div>
+                <div class="value" id="summary-filtered" style="color:var(--accent-teal);font-size:1rem;">—</div>
+            </div>
+            <div class="summary-item">
+                <div class="label">Alpha (α)</div>
+                <div class="value" id="summary-alpha" style="color:var(--accent-secondary);font-size:1rem;">—</div>
+            </div>
+        </div>
+
+        <!-- Extracted Fields Summary -->
+        <div class="card" id="extraction-results-card" style="display:none;">
+            <div class="card-title">📋 Fields Extracted from Text</div>
+            <div class="extract-grid" id="extraction-results-grid"></div>
+        </div>
+
+        <!-- Network Distribution -->
+        <div class="card">
+            <div class="card-title">📊 Network Distribution Among Top Matches</div>
+            <div class="network-chart" id="network-chart"></div>
+        </div>
+
+        <!-- Match Cards -->
+        <div id="matches-container"></div>
+    </section>
+</div>
+
+<!-- Loading Overlay -->
+<div class="loading-overlay" id="loading-overlay">
+    <div class="loading-spinner"></div>
+    <div class="loading-text">Computing combined similarity across historical records...</div>
+</div>
+
+<script src="/static/app.js?v=ui-7"></script>
+</body>
+</html>

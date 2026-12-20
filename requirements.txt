@@ -1,0 +1,24 @@
+# --- API ---
+fastapi>=0.115.0
+uvicorn>=0.30.0
+pydantic>=2.9.0
+python-multipart>=0.0.9
+
+# --- ML / Data ---
+pandas>=2.2.0
+numpy>=1.26.0
+scikit-learn>=1.5.0
+gower>=0.1.2
+joblib>=1.4.0
+torch>=2.0.0
+sentence-transformers>=2.7.0
+tf-keras>=2.15.0
+rank-bm25>=0.2.2
+
+# --- NLP Extraction ---
+rapidfuzz>=3.6.0
+
+# --- Utilities ---
+python-dotenv>=1.0.0
+tqdm>=4.66.0
+requests>=2.31.0

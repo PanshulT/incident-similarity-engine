@@ -1,0 +1,2 @@
+query_id,incident_text,relevant_inc_ids,top_k,triggering_mechanism,detonator_type,explosive_type,explosive_device_type,ied_container,shrapnel_type,ied_circuit,technical_expertise,modus_operandi,motivation,target,intent,state,district,region,sf_killed_no,sf_injured_no,civilian_killed_no,civilian_injured_no,filter_state,filter_district,filter_region,filter_incident_type,filter_explosive_device_type,filter_target,filter_date_from,filter_date_to
+Q001,"Write one test query here","INC_ID_1|INC_ID_2",10,,,,,,,,,,,,,,,,,,,,,,,,,,,,,

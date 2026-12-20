@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+# private data & derived caches are never committed
+/data/*
+!/data/sample_incidents.csv
+/models/
+/logs/
+evaluation/labeled_queries.csv
+evaluation/latest_results.json
+.pytest_cache/
