@@ -66,6 +66,11 @@ class EnhancedPipeline:
 
         # Enrich historical rows from incident_details before structured scoring.
         self.feature_df = self._build_enriched_feature_df()
+        self.numeric_ranges = {
+            col: float(self.feature_df[col].max() - self.feature_df[col].min())
+            if self.feature_df[col].notna().any() else 0.0
+            for col in NUM_FEATURES
+        }
 
         # Initialize lexical retrieval index.
         self.search_texts = self._build_search_texts()
@@ -96,27 +101,34 @@ class EnhancedPipeline:
         self.enriched_field_counts = counts
         return feature_df
 
+    SEARCH_TEXT_COLUMNS = [
+        "title", "incident_details", "state", "district", "region",
+        "explosive_device_type", "triggering_mechanism", "target",
+        "terror_network", "place_of_incident",
+    ]
+    ENRICHED_SEARCH_COLUMNS = [
+        "explosive_device_type", "triggering_mechanism", "target", "region", "state", "district",
+    ]
+
     def _build_search_texts(self) -> list[str]:
-        """Build text documents for BM25 retrieval."""
-        text_columns = [
-            "title", "incident_details", "state", "district", "region",
-            "explosive_device_type", "triggering_mechanism", "target",
-            "terror_network", "place_of_incident",
+        """Build one text document per record for BM25 and embedding retrieval.
+
+        Concatenates the raw descriptive columns with the enriched (extracted)
+        structured values, skipping missing/"Unknown" cells. Works column-wise
+        instead of with DataFrame.iterrows(), which is far faster on large corpora,
+        and produces byte-identical text so existing embedding caches stay valid.
+        """
+        def clean(series: pd.Series) -> list[str]:
+            return ["" if is_missing_value(v) else str(v) for v in series.tolist()]
+
+        columns = [clean(self.df[col]) for col in self.SEARCH_TEXT_COLUMNS if col in self.df.columns]
+        columns += [
+            clean(self.feature_df[col])
+            for col in self.ENRICHED_SEARCH_COLUMNS if col in self.feature_df.columns
         ]
-        texts = []
-        for _, record in self.df.iterrows():
-            parts = []
-            for col in text_columns:
-                if col in record.index and not is_missing_value(record[col]):
-                    parts.append(str(record[col]))
-            idx = record.name
-            if idx in self.feature_df.index:
-                for col in ["explosive_device_type", "triggering_mechanism", "target", "region", "state", "district"]:
-                    value = self.feature_df.at[idx, col]
-                    if not is_missing_value(value):
-                        parts.append(str(value))
-            texts.append(" ".join(parts))
-        return texts
+        if not columns:
+            return [""] * len(self.df)
+        return [" ".join(part for part in row if part) for row in zip(*columns)]
 
     def _init_reranker(self):
         """Initialize optional cross-encoder reranker only when configured."""
@@ -436,17 +448,24 @@ class EnhancedPipeline:
             value = filters.get(field)
             if is_missing_value(value):
                 continue
-            source = self.feature_df[field] if field in self.feature_df.columns else self.df.get(field)
-            if source is None:
+            if field in self.feature_df.columns:
+                source = self.feature_df[field]
+            elif field in self.df.columns:
+                source = self.df[field]
+            else:
+                logger.warning("Ignoring filter on unknown field '%s'", field)
                 continue
-            mask &= source.astype(str).str.lower().str.strip() == str(value).lower().strip()
+            mask &= (source.astype(str).str.lower().str.strip() == str(value).lower().strip()).to_numpy()
 
         if filters.get("date_from") or filters.get("date_to"):
-            dates = pd.to_datetime(self.df.get("date"), errors="coerce")
+            if "date" not in self.df.columns:
+                logger.warning("Date filter requested but dataset has no 'date' column")
+                return mask
+            dates = pd.to_datetime(self.df["date"], errors="coerce")
             if filters.get("date_from"):
-                mask &= dates >= pd.to_datetime(filters["date_from"], errors="coerce")
+                mask &= (dates >= pd.to_datetime(filters["date_from"], errors="coerce")).to_numpy()
             if filters.get("date_to"):
-                mask &= dates <= pd.to_datetime(filters["date_to"], errors="coerce")
+                mask &= (dates <= pd.to_datetime(filters["date_to"], errors="coerce")).to_numpy()
 
         return mask
 
@@ -525,8 +544,7 @@ class EnhancedPipeline:
                 is_match = False
                 was_compared = False
             elif col in NUM_FEATURES:
-                all_vals = self.feature_df[col]
-                val_range = all_vals.max() - all_vals.min()
+                val_range = self.numeric_ranges.get(col, 0.0)
                 dist = abs(float(q_val) - float(m_val)) / val_range if val_range > 0 else 0.0
                 is_match = dist < 0.1
                 was_compared = True

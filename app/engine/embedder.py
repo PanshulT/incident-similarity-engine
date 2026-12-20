@@ -7,7 +7,6 @@ import os
 import logging
 import numpy as np
 import pandas as pd
-import torch
 
 from app.config import EMBEDDING_MODEL_NAME, EMBEDDINGS_PATH
 
@@ -18,6 +17,9 @@ class TextEmbedder:
     """Generates and manages sentence embeddings for incident texts."""
 
     def __init__(self, model_name: str = None):
+        # Heavy imports are deferred so the rest of the package (and its tests)
+        # can be used without torch installed.
+        import torch
         from sentence_transformers import SentenceTransformer
 
         model_name = model_name or EMBEDDING_MODEL_NAME

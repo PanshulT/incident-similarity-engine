@@ -19,8 +19,13 @@ def set_pipeline(p):
     pipeline = p
 
 
+# Handlers are synchronous on purpose: matching is CPU-bound (embedding + scoring),
+# and FastAPI runs plain `def` endpoints in a worker threadpool so one slow query
+# does not block the event loop for every other request.
+
+
 @router.get("/health")
-async def health():
+def health():
     return {
         "status": "healthy",
         "engine": "incident_similarity",
@@ -30,7 +35,7 @@ async def health():
 
 
 @router.get("/stats")
-async def stats():
+def stats():
     if not pipeline:
         raise HTTPException(503, "Pipeline not initialized")
     return {
@@ -47,12 +52,12 @@ async def stats():
 
 
 @router.get("/dropdown-options")
-async def dropdown_options():
+def dropdown_options():
     return VALID_VALUES
 
 
 @router.post("/match")
-async def match_incidents(req: MatchRequest):
+def match_incidents(req: MatchRequest):
     if not pipeline:
         raise HTTPException(503, "Pipeline not initialized")
 
@@ -68,13 +73,13 @@ async def match_incidents(req: MatchRequest):
             alpha=req.alpha,
         )
         return result
-    except Exception as e:
+    except Exception:
         logger.exception("Match failed")
-        raise HTTPException(500, str(e))
+        raise HTTPException(500, "Matching failed; see server logs for details")
 
 
 @router.post("/extract")
-async def extract_fields(req: ExtractRequest):
+def extract_fields(req: ExtractRequest):
     """Preview field extraction from text without running similarity."""
     if not pipeline:
         raise HTTPException(503, "Pipeline not initialized")
@@ -88,7 +93,7 @@ async def extract_fields(req: ExtractRequest):
             },
             "field_count": len(extracted),
         }
-    except Exception as e:
+    except Exception:
         logger.exception("Extraction failed")
-        raise HTTPException(500, str(e))
+        raise HTTPException(500, "Extraction failed; see server logs for details")
 

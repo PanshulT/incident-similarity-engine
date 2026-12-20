@@ -1,5 +1,6 @@
 """Start the Enhanced Explosion Incident Similarity Engine server."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -15,8 +16,8 @@ if __name__ == "__main__":
     build_caches()
     uvicorn.run(
         "app.main:app",
-        host="0.0.0.0",
-        port=8001,
-        reload=True,
+        host=os.getenv("ISE_HOST", "127.0.0.1"),
+        port=int(os.getenv("ISE_PORT", "8001")),
+        reload=os.getenv("ISE_RELOAD", "0") == "1",
         log_level="info",
     )

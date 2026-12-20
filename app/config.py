@@ -8,16 +8,32 @@ import os
 import json
 
 # --- Paths ---
+# Every path can be overridden with an environment variable so the engine can be
+# pointed at a private dataset without code changes:
+#   ISE_DATA_CSV   path to the historical incidents CSV
+#   ISE_CACHE_DIR  directory for enriched-feature and embedding caches
+#   ISE_LOG_DIR    directory for the query log
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
-MODELS_DIR = os.path.join(BASE_DIR, "models")
 CONFIG_DIR = os.path.join(BASE_DIR, "config")
-LOGS_DIR = os.path.join(BASE_DIR, "logs")
-HISTORICAL_CSV = os.path.join(DATA_DIR, "incidents_final.csv")
-ENRICHED_FEATURES_PATH = os.path.join(MODELS_DIR, "incidents_final_enriched_features.csv")
-ENRICHED_FEATURES_MANIFEST_PATH = os.path.join(MODELS_DIR, "incidents_final_enriched_manifest.csv")
-EMBEDDINGS_PATH = os.path.join(MODELS_DIR, "embeddings_incidents_final.npy")
-EMBEDDINGS_MANIFEST_PATH = os.path.join(MODELS_DIR, "embeddings_incidents_final_manifest.csv")
+PRIVATE_CSV = os.path.join(DATA_DIR, "incidents_final.csv")
+SAMPLE_CSV = os.path.join(DATA_DIR, "sample_incidents.csv")
+
+
+def _default_dataset() -> str:
+    """Use the private dataset when present, otherwise the bundled synthetic sample."""
+    return PRIVATE_CSV if os.path.exists(PRIVATE_CSV) else SAMPLE_CSV
+
+
+HISTORICAL_CSV = os.getenv("ISE_DATA_CSV", _default_dataset())
+_DATASET_STEM = os.path.splitext(os.path.basename(HISTORICAL_CSV))[0]
+MODELS_DIR = os.getenv("ISE_CACHE_DIR", os.path.join(BASE_DIR, "models"))
+LOGS_DIR = os.getenv("ISE_LOG_DIR", os.path.join(BASE_DIR, "logs"))
+# Cache files are named after the dataset so switching datasets never mixes caches.
+ENRICHED_FEATURES_PATH = os.path.join(MODELS_DIR, f"{_DATASET_STEM}_enriched_features.csv")
+ENRICHED_FEATURES_MANIFEST_PATH = os.path.join(MODELS_DIR, f"{_DATASET_STEM}_enriched_manifest.csv")
+EMBEDDINGS_PATH = os.path.join(MODELS_DIR, f"embeddings_{_DATASET_STEM}.npy")
+EMBEDDINGS_MANIFEST_PATH = os.path.join(MODELS_DIR, f"embeddings_{_DATASET_STEM}_manifest.csv")
 CACHE_VERSION = "incidents-final-v1"
 TUNING_CONFIG_PATH = os.path.join(CONFIG_DIR, "tuning.json")
 QUERY_LOG_PATH = os.path.join(LOGS_DIR, "query_log.jsonl")
@@ -25,7 +41,7 @@ EVALUATION_SET_PATH = os.path.join(BASE_DIR, "evaluation", "labeled_queries.csv"
 EVALUATION_RESULTS_PATH = os.path.join(BASE_DIR, "evaluation", "latest_results.json")
 
 # --- Embedding Model ---
-EMBEDDING_MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
+EMBEDDING_MODEL_NAME = os.getenv("ISE_EMBEDDING_MODEL", "paraphrase-multilingual-MiniLM-L12-v2")
 EMBEDDING_DIM = 384
 
 # --- Extraction Settings ---
@@ -80,7 +96,9 @@ def load_tuning_config() -> dict:
         with open(TUNING_CONFIG_PATH, "r", encoding="utf-8") as f:
             override = json.load(f)
         return _deep_merge(DEFAULT_TUNING, override)
-    except Exception:
+    except (OSError, ValueError) as exc:
+        import logging
+        logging.getLogger(__name__).warning("Ignoring unreadable tuning config %s: %s", TUNING_CONFIG_PATH, exc)
         return _deep_merge(DEFAULT_TUNING, {})
 
 
@@ -325,7 +343,7 @@ ALIASES = {
         "military installation": "Military Installation", "army camp": "Military Installation",
         "military camp": "Military Installation", "base": "Military Installation",
         "public gathering": "Public Gathering", "market": "Public Gathering", "rally": "Public Gathering",
-        "public": "Civilians", "jawan": "Security Forces", "jawans": "Security Forces",
+        "public": "Civilians",
         "जवान": "Security Forces", "सुरक्षाबल": "Security Forces",
         "सुरक्षा बल": "Security Forces", "पुलिस": "Security Forces",
         "नागरिक": "Civilians", "लोग": "Civilians", "ग्रामीण": "Civilians",
